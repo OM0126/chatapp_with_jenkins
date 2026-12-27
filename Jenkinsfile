@@ -112,18 +112,7 @@ pipeline {
         stage("Trigger CD Pipeline") {
             steps {
                 script {
-                    sh '''
-                        set +x
-
-                        curl --fail --silent --show-error \
-                        --proto '=https' \
-                        --user "clouduser:${JENKINS_API_TOKEN}" \
-                        -X POST \
-                        -H 'cache-control: no-cache' \
-                        -H 'content-type: application/x-www-form-urlencoded' \
-                        --data-urlencode "IMAGE_TAG=${IMAGE_TAG}" \
-                        "${JENKINS_URL%/}/job/chat-app-cd/buildWithParameters?token=gitops-token"
-                    '''
+                    sh "curl -v -k --user clouduser:${JENKINS_API_TOKEN} -X POST -H 'cache-control: no-cache' -H 'content-type: application/x-www-form-urlencoded' --data 'IMAGE_TAG=${IMAGE_TAG}' 'ec2-54-237-229-62.compute-1.amazonaws.com:8080/job/chat-app-cd/buildWithParameters?token=gitops-token'"
                 }
             }
         }
