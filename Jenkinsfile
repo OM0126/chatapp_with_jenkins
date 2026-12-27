@@ -39,8 +39,10 @@ pipeline {
         stage("SonarQube Analysis") {
             steps {
                 script {
+                    def scannerHome = tool 'sonar-scanner'
+
                     withSonarQubeEnv(credentialsId: 'sonarqube') {
-                        sh "mvn sonar:sonar"
+                        sh "${scannerHome}/bin/sonar-scanner -Dsonar.projectKey=ChatApp -Dsonar.exclusions=venv/**"
                     }
                 }
             }
