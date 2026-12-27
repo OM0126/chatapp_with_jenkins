@@ -42,13 +42,39 @@ pipeline {
         stage('Test Application') {
             steps {
                 sh '''
+                    set +x
+                    set -e
+
                     . venv/bin/activate
+
+                    export DB_NAME=chatapp_test
+                    export DB_USER=postgres
+                    export DB_PASSWORD=$(python -c "import secrets; print(secrets.token_hex(16))")
+                    export DB_HOST=127.0.0.1
+
+                    DB_CONTAINER=$(docker run -d \
+                        -e POSTGRES_DB="$DB_NAME" \
+                        -e POSTGRES_USER="$DB_USER" \
+                        -e POSTGRES_PASSWORD="$DB_PASSWORD" \
+                        -p 127.0.0.1::5432 \
+                        postgres:16)
+
+                    trap 'docker rm -fv "$DB_CONTAINER"' EXIT
+
+                    export DB_PORT=$(docker port "$DB_CONTAINER" 5432/tcp | cut -d: -f2)
+
+                    for i in $(seq 1 30); do
+                        docker exec "$DB_CONTAINER" pg_isready -h 127.0.0.1 -U postgres -d "$DB_NAME" && break
+                        sleep 2
+                    done
+
+                    python manage.py migrate --noinput
                     python manage.py test
                 '''
             }
         }
 
-        stage("SonarQube Analysis") {
+        stage('SonarQube Analysis') {
             steps {
                 script {
                     def scannerHome = tool 'sonar-scanner'
@@ -60,7 +86,7 @@ pipeline {
             }
         }
 
-        stage("Quality Gate") {
+        stage('Quality Gate') {
             steps {
                 script {
                     waitForQualityGate abortPipeline: false,
@@ -69,7 +95,7 @@ pipeline {
             }
         }
 
-        stage("Build & Push Docker Image") {
+        stage('Build & Push Docker Image') {
             steps {
                 script {
                     docker.withRegistry('', DOCKER_PASS) {
@@ -82,7 +108,7 @@ pipeline {
             }
         }
 
-        stage("Trivy Scan") {
+        stage('Trivy Scan') {
             steps {
                 script {
                     sh '''
@@ -109,10 +135,19 @@ pipeline {
             }
         }
 
-        stage("Trigger CD Pipeline") {
+        stage('Trigger CD Pipeline') {
             steps {
                 script {
-                    sh "curl -v -k --user devops:${JENKINS_API_TOKEN} -X POST -H 'cache-control: no-cache' -H 'content-type: application/x-www-form-urlencoded' --data 'IMAGE_TAG=${IMAGE_TAG}' 'ec2-54-237-229-62.compute-1.amazonaws.com:8080/job/chat-app-cd/buildWithParameters?token=gitops-token'"
+                    sh '''
+                        set +x
+                        curl --fail --silent --show-error \
+                        --user "devops:${JENKINS_API_TOKEN}" \
+                        -X POST \
+                        -H "cache-control: no-cache" \
+                        -H "content-type: application/x-www-form-urlencoded" \
+                        --data "IMAGE_TAG=${IMAGE_TAG}" \
+                        "http://ec2-54-237-229-62.compute-1.amazonaws.com:8080/job/chat-app-cd/buildWithParameters?token=gitops-token"
+                    '''
                 }
             }
         }
