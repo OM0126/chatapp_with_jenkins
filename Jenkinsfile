@@ -4,7 +4,7 @@ pipeline {
     }
 
     environment {
-        APP_NAME = "register-app-pipeline"
+        APP_NAME = "chat-app-pipeline"
         RELEASE = "1.0.0"
         DOCKER_USER = "om0126"
         DOCKER_PASS = 'docker-hub'
@@ -12,6 +12,7 @@ pipeline {
         IMAGE_TAG = "${RELEASE}-${BUILD_NUMBER}"
         JENKINS_API_TOKEN = credentials('JENKINS_API_TOKEN')
     }
+
     stages {
         stage('Cleanup Workspace') {
             steps {
@@ -21,7 +22,9 @@ pipeline {
 
         stage('Checkout from SCM') {
             steps {
-                git branch: 'main', credentialsId: 'github', url: 'https://github.com/OM0126/chatapp_with_jenkins'
+                git branch: 'main',
+                    credentialsId: 'github',
+                    url: 'https://github.com/OM0126/chatapp_with_jenkins'
             }
         }
 
@@ -60,7 +63,8 @@ pipeline {
         stage("Quality Gate") {
             steps {
                 script {
-                    waitForQualityGate abortPipeline: false, credentialsId: 'sonarqube'
+                    waitForQualityGate abortPipeline: false,
+                        credentialsId: 'sonarqube'
                 }
             }
         }
@@ -69,10 +73,8 @@ pipeline {
             steps {
                 script {
                     docker.withRegistry('', DOCKER_PASS) {
-                        docker_image = docker.build "${IMAGE_NAME}"
-                    }
+                        def docker_image = docker.build("${IMAGE_NAME}")
 
-                    docker.withRegistry('', DOCKER_PASS) {
                         docker_image.push("${IMAGE_TAG}")
                         docker_image.push('latest')
                     }
@@ -83,7 +85,17 @@ pipeline {
         stage("Trivy Scan") {
             steps {
                 script {
-                    sh 'docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy image om0126/chat-app-pipeline:latest --no-progress --scanners vuln --exit-code 0 --severity HIGH,CRITICAL --format table'
+                    sh '''
+                        docker run --rm \
+                        -v /var/run/docker.sock:/var/run/docker.sock \
+                        aquasec/trivy image \
+                        "${IMAGE_NAME}:${IMAGE_TAG}" \
+                        --no-progress \
+                        --scanners vuln \
+                        --exit-code 0 \
+                        --severity HIGH,CRITICAL \
+                        --format table
+                    '''
                 }
             }
         }
@@ -96,10 +108,22 @@ pipeline {
                 }
             }
         }
-         stage("Trigger CD Pipeline") {
+
+        stage("Trigger CD Pipeline") {
             steps {
                 script {
-                    sh "curl -v -k --user clouduser:${JENKINS_API_TOKEN} -X POST -H 'cache-control: no-cache' -H 'content-type: application/x-www-form-urlencoded' --data 'IMAGE_TAG=${IMAGE_TAG}' 'ec2-54-237-229-62.compute-1.amazonaws.com:8080/job/chatapp_with_jenkins-CD-/buildWithParameters?token=gitops-token'"
+                    sh '''
+                        set +x
+
+                        curl --fail --silent --show-error \
+                        --proto '=https' \
+                        --user "clouduser:${JENKINS_API_TOKEN}" \
+                        -X POST \
+                        -H 'cache-control: no-cache' \
+                        -H 'content-type: application/x-www-form-urlencoded' \
+                        --data-urlencode "IMAGE_TAG=${IMAGE_TAG}" \
+                        "${JENKINS_URL%/}/job/chat-app-cd/buildWithParameters?token=gitops-token"
+                    '''
                 }
             }
         }
