@@ -245,7 +245,9 @@ Whenever a configured source code change is detected in the main branch, Jenkins
 
 ### Jenkins CI Pipeline
 
-![Jenkins CI Pipeline](images/ci-pipeline.png)
+Jenkins CI Pipeline
+<img width="1834" height="923" alt="Screenshot from 2026-12-27 23-45-57" src="https://github.com/user-attachments/assets/521a529e-52d3-48cd-b793-12ba3f1b6182" />
+
 
 The screenshot shows a successful Jenkins pipeline execution, including application testing, SonarQube analysis, Docker image creation, Trivy scanning and the CD trigger stage.
 
